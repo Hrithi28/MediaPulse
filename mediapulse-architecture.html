@@ -1,0 +1,451 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>MediaPulse — Architecture Diagram</title>
+<style>
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+body {
+  background: #050810;
+  font-family: 'Courier New', monospace;
+  color: #b8cfe0;
+  min-height: 100vh;
+  padding: 32px 24px 48px;
+}
+h1 {
+  font-family: Arial Black, sans-serif;
+  font-size: 22px;
+  color: #f0f7ff;
+  letter-spacing: -0.02em;
+  margin-bottom: 4px;
+}
+.sub { font-size: 11px; color: #4a6585; margin-bottom: 32px; letter-spacing: 0.06em; }
+
+.arch {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  max-width: 960px;
+  margin: 0 auto;
+}
+
+/* ── LAYER ── */
+.layer {
+  display: flex;
+  align-items: stretch;
+  gap: 0;
+  position: relative;
+}
+
+.layer-label {
+  writing-mode: vertical-rl;
+  text-orientation: mixed;
+  transform: rotate(180deg);
+  font-size: 9px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: #3a4e62;
+  padding: 12px 10px;
+  flex-shrink: 0;
+  width: 28px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-right: 1px solid #1e2d45;
+}
+
+.layer-content {
+  flex: 1;
+  display: flex;
+  gap: 12px;
+  padding: 16px 16px 16px 16px;
+  align-items: center;
+  border-bottom: 1px solid #111827;
+}
+
+/* ── CONNECTOR ARROW ROW ── */
+.arrow-row {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 28px;
+  gap: 0;
+  position: relative;
+}
+
+.arrow-line {
+  width: 2px;
+  height: 100%;
+  background: linear-gradient(to bottom, #1e2d45, #00d4ff44);
+  margin: 0 auto;
+}
+
+.arrow-tip {
+  text-align: center;
+  color: #00d4ff;
+  font-size: 13px;
+  position: absolute;
+  bottom: -2px;
+  left: 50%;
+  transform: translateX(-50%);
+}
+
+/* ── NODE BOXES ── */
+.node {
+  background: #111827;
+  border: 1px solid #1e2d45;
+  border-radius: 6px;
+  padding: 10px 14px;
+  flex: 1;
+  position: relative;
+  transition: border-color 0.2s;
+}
+
+.node:hover { border-color: #2a3d5a; }
+
+.node::before {
+  content: '';
+  position: absolute;
+  top: 0; left: 0; right: 0;
+  height: 2px;
+  border-radius: 6px 6px 0 0;
+}
+
+.node.cyan::before   { background: #00d4ff; }
+.node.violet::before { background: #7c5cff; }
+.node.danger::before { background: #ff3860; }
+.node.warn::before   { background: #ffb020; }
+.node.good::before   { background: #00d48a; }
+.node.mid::before    { background: #3a4e62; }
+
+.node-icon { font-size: 18px; margin-bottom: 4px; }
+.node-title {
+  font-size: 11px;
+  font-weight: bold;
+  color: #e0edf8;
+  margin-bottom: 4px;
+  font-family: Arial, sans-serif;
+}
+.node-body {
+  font-size: 9.5px;
+  color: #4a6585;
+  line-height: 1.55;
+}
+.node-body span { color: #7a9ab8; }
+
+/* ── DATA FLOW LABEL ── */
+.flow-label {
+  font-size: 9px;
+  color: #2a3d5a;
+  text-align: center;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  padding: 2px 0;
+}
+
+/* ── LEGEND ── */
+.legend {
+  display: flex;
+  gap: 20px;
+  flex-wrap: wrap;
+  margin-top: 28px;
+  padding-top: 20px;
+  border-top: 1px solid #1e2d45;
+  max-width: 960px;
+  margin-left: auto;
+  margin-right: auto;
+}
+
+.legend-item {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 10px;
+  color: #4a6585;
+}
+
+.legend-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+
+/* ── SIDE ANNOTATION ── */
+.side-note {
+  font-size: 9px;
+  color: #2a3d5a;
+  border-left: 2px solid #1e2d45;
+  padding-left: 8px;
+  flex-shrink: 0;
+  width: 100px;
+  line-height: 1.5;
+  display: none;
+}
+
+@media (min-width: 800px) {
+  .side-note { display: block; }
+}
+
+/* ── API BADGE ── */
+.api-badge {
+  display: inline-block;
+  font-size: 8px;
+  padding: 1px 5px;
+  border-radius: 2px;
+  background: rgba(0,212,255,0.1);
+  border: 1px solid rgba(0,212,255,0.2);
+  color: #00d4ff;
+  margin-top: 4px;
+}
+</style>
+</head>
+<body>
+
+<h1>MediaPulse — System Architecture</h1>
+<div class="sub">REAL-TIME SOCIAL LISTENING FOR PATIENT SAFETY SIGNALS &nbsp;·&nbsp; AI FOR BHARAT 2026 &nbsp;·&nbsp; THEME 6</div>
+
+<div class="arch">
+
+  <!-- LAYER 0: DATA SOURCES -->
+  <div class="layer">
+    <div class="layer-label" style="color:#00d4ff44">Sources</div>
+    <div class="layer-content" style="background:rgba(0,212,255,0.02); border-bottom:1px solid #0a1020;">
+      <div class="node cyan">
+        <div class="node-icon">🟠</div>
+        <div class="node-title">Reddit</div>
+        <div class="node-body">API · <span>twitterapi.io-style</span><br>Latency: <span>Real-time</span></div>
+      </div>
+      <div class="node cyan">
+        <div class="node-icon">𝕏</div>
+        <div class="node-title">X / Twitter</div>
+        <div class="node-body">API · <span>twitterapi.io</span><br>Latency: <span>Real-time</span></div>
+      </div>
+      <div class="node cyan">
+        <div class="node-icon">🔴</div>
+        <div class="node-title">Quora</div>
+        <div class="node-body">Scraper · <span>HTML parse</span><br>Latency: <span>Daily</span></div>
+      </div>
+      <div class="node cyan">
+        <div class="node-icon">💬</div>
+        <div class="node-title">Patient Forums</div>
+        <div class="node-body">Scraper · <span>CSS selectors</span><br>Latency: <span>Daily</span></div>
+      </div>
+      <div class="node cyan">
+        <div class="node-icon">🔬</div>
+        <div class="node-title">PubMed</div>
+        <div class="node-body">API · <span>E-utilities</span><br>Latency: <span>Weekly</span></div>
+      </div>
+      <div class="node mid">
+        <div class="node-icon">➕</div>
+        <div class="node-title">Custom Engine</div>
+        <div class="node-body">Any type · <span>Register via<br>Admin UI or API</span></div>
+      </div>
+      <div class="side-note">External data sources. Each registered in the Engine Registry with type, latency, and auth config.</div>
+    </div>
+  </div>
+
+  <div class="arrow-row"><div class="arrow-line"></div><div class="arrow-tip">▼</div></div>
+  <div class="flow-label">Crawler / Acquisition Engine — per source</div>
+  <div class="arrow-row"><div class="arrow-line"></div><div class="arrow-tip">▼</div></div>
+
+  <!-- LAYER 1: ENGINE REGISTRY -->
+  <div class="layer">
+    <div class="layer-label" style="color:#7c5cff88">Engine</div>
+    <div class="layer-content" style="background:rgba(124,92,255,0.02);">
+      <div class="node violet" style="flex:2">
+        <div class="node-title">Engine Registry</div>
+        <div class="node-body">
+          Central catalogue of all registered data acquisition engines.<br>
+          Each engine: <span>id · name · type (api|scraper|rss|webhook) · latency config · status</span><br>
+          New engines added via <span>POST /engines</span> — no code deploy required.
+        </div>
+        <span class="api-badge">GET /engines &nbsp; POST /engines &nbsp; DELETE /engines/{id}</span>
+      </div>
+      <div class="node violet" style="flex:2">
+        <div class="node-title">Project Manager</div>
+        <div class="node-body">
+          A Project = one monitoring use case.<br>
+          Config: <span>keywords · sources (engine_id + latency) · description</span><br>
+          Triggers fetch across all configured sources on schedule or on-demand.
+        </div>
+        <span class="api-badge">GET/POST /projects &nbsp; POST /projects/{id}/fetch</span>
+      </div>
+      <div class="node violet">
+        <div class="node-title">Scheduler</div>
+        <div class="node-body">
+          Dispatches fetches per<br>latency setting:<br>
+          <span>Real-time</span> → push / poll<br>
+          <span>Daily</span> → cron 00:00<br>
+          <span>Weekly</span> → cron Mon 00:00
+        </div>
+      </div>
+      <div class="side-note">Core Part 1 layer. Manages which engines run for which projects, on what schedule.</div>
+    </div>
+  </div>
+
+  <div class="arrow-row"><div class="arrow-line"></div><div class="arrow-tip">▼</div></div>
+  <div class="flow-label">Raw post objects — text, author, url, timestamp, source</div>
+  <div class="arrow-row"><div class="arrow-line"></div><div class="arrow-tip">▼</div></div>
+
+  <!-- LAYER 2: NLP PIPELINE -->
+  <div class="layer">
+    <div class="layer-label" style="color:#ffb02088">NLP</div>
+    <div class="layer-content" style="background:rgba(255,176,32,0.02);">
+      <div class="node warn">
+        <div class="node-icon">🏷</div>
+        <div class="node-title">Entity Extraction</div>
+        <div class="node-body">
+          Keyword match against<br>project keyword list.<br>
+          Labels: <span>DRUG / CONDITION</span><br>
+          Output: entities + confidence
+        </div>
+      </div>
+      <div class="node warn">
+        <div class="node-icon">💭</div>
+        <div class="node-title">Sentiment Analysis</div>
+        <div class="node-body">
+          Positive / negative term<br>lexicon scoring.<br>
+          Score: <span>−1.0 to +1.0</span><br>
+          + sentiment driver list
+        </div>
+      </div>
+      <div class="node danger">
+        <div class="node-icon">⚠</div>
+        <div class="node-title">Adverse Event Flag</div>
+        <div class="node-body">
+          Regex against adverse<br>term lexicon.<br>
+          Patterns: <span>side effect,<br>hospitali*, recall…</span>
+        </div>
+      </div>
+      <div class="node danger">
+        <div class="node-icon">🛡</div>
+        <div class="node-title">Safety Score</div>
+        <div class="node-body">
+          Composite 0–1 score.<br>
+          Inputs: <span>adverse flag count<br>+ negative term weight</span><br>
+          + confidence rating
+        </div>
+      </div>
+      <div class="node warn">
+        <div class="node-icon">🔒</div>
+        <div class="node-title">PII / PHI Detection</div>
+        <div class="node-body">
+          Regex patterns:<br>
+          <span>SSN · Email · Phone<br>DOB · MRN patterns</span><br>
+          Flags post + count
+        </div>
+      </div>
+      <div class="node good">
+        <div class="node-icon">📋</div>
+        <div class="node-title">Explainability</div>
+        <div class="node-body">
+          Every result carries:<br>
+          <span>matched patterns<br>sentiment drivers<br>confidence score</span>
+        </div>
+      </div>
+      <div class="side-note">Rule-based pipeline. Designed for drop-in replacement with spaCy or HuggingFace transformers.</div>
+    </div>
+  </div>
+
+  <div class="arrow-row"><div class="arrow-line"></div><div class="arrow-tip">▼</div></div>
+  <div class="flow-label">Enriched post object — analysis metadata attached</div>
+  <div class="arrow-row"><div class="arrow-line"></div><div class="arrow-tip">▼</div></div>
+
+  <!-- LAYER 3: SIGNAL STORE -->
+  <div class="layer">
+    <div class="layer-label" style="color:#00d48a88">Store</div>
+    <div class="layer-content" style="background:rgba(0,212,138,0.02);">
+      <div class="node good" style="flex:2">
+        <div class="node-title">Signal Store</div>
+        <div class="node-body">
+          In-memory store per project (production: PostgreSQL + Redis).<br>
+          Stores: <span>raw post + full analysis object + keywords_matched + fetched_at</span><br>
+          Retention: last 200 posts per project (configurable). Indexed by source, sentiment, adverse flag.
+        </div>
+        <span class="api-badge">GET /projects/{id}/feed &nbsp; GET /projects/{id}/pii-flags</span>
+      </div>
+      <div class="node good" style="flex:2">
+        <div class="node-title">Analytics Aggregator</div>
+        <div class="node-body">
+          Computes on-demand from Signal Store:<br>
+          <span>total posts · adverse count + rate · PII flags · avg safety score</span><br>
+          <span>sentiment distribution · source distribution · 7-day timeline · top adverse terms</span><br>
+          Top-5 safety signals sorted by score.
+        </div>
+        <span class="api-badge">GET /projects/{id}/analytics</span>
+      </div>
+      <div class="side-note">Central persistence layer. In production, replace dict with async DB driver (asyncpg / SQLAlchemy).</div>
+    </div>
+  </div>
+
+  <div class="arrow-row"><div class="arrow-line"></div><div class="arrow-tip">▼</div></div>
+  <div class="flow-label">REST API (FastAPI · JSON · OpenAPI spec at /docs)</div>
+  <div class="arrow-row"><div class="arrow-line"></div><div class="arrow-tip">▼</div></div>
+
+  <!-- LAYER 4: FRONTEND -->
+  <div class="layer">
+    <div class="layer-label" style="color:#00d4ff44">UI</div>
+    <div class="layer-content" style="background:rgba(0,212,255,0.02);">
+      <div class="node cyan">
+        <div class="node-icon">📊</div>
+        <div class="node-title">Dashboard</div>
+        <div class="node-body">
+          Stat cards · 7-day timeline chart<br>
+          Sentiment doughnut<br>
+          Source distribution bars<br>
+          Top safety signals board<br>
+          Adverse term frequency
+        </div>
+      </div>
+      <div class="node cyan">
+        <div class="node-icon">📡</div>
+        <div class="node-title">Signal Feed</div>
+        <div class="node-body">
+          Paginated live feed<br>
+          Filters: source · sentiment<br>· adverse-only<br>
+          Keyword highlighting<br>
+          Per-post NLP badges
+        </div>
+      </div>
+      <div class="node cyan">
+        <div class="node-icon">⚙</div>
+        <div class="node-title">Admin Console</div>
+        <div class="node-body">
+          Engine registry viewer<br>
+          Register new engine form<br>
+          Project creator wizard<br>
+          Keyword + source config<br>
+          Per-source latency select
+        </div>
+      </div>
+      <div class="node mid">
+        <div class="node-icon">🔔</div>
+        <div class="node-title">Alerts (Planned)</div>
+        <div class="node-body">
+          Safety score threshold alerts<br>
+          PII detection webhooks<br>
+          Adverse rate spike notify<br>
+          Email / Slack integration
+        </div>
+      </div>
+      <div class="side-note">Single HTML file. Zero build step. Works offline in demo mode. Chart.js for visualisations.</div>
+    </div>
+  </div>
+
+</div>
+
+<!-- LEGEND -->
+<div class="legend">
+  <div class="legend-item"><div class="legend-dot" style="background:#00d4ff"></div>Data flow / UI layer</div>
+  <div class="legend-item"><div class="legend-dot" style="background:#7c5cff"></div>Engine & project management</div>
+  <div class="legend-item"><div class="legend-dot" style="background:#ffb020"></div>NLP analysis</div>
+  <div class="legend-item"><div class="legend-dot" style="background:#ff3860"></div>Safety / adverse detection</div>
+  <div class="legend-item"><div class="legend-dot" style="background:#00d48a"></div>Storage & aggregation</div>
+  <div class="legend-item"><div class="legend-dot" style="background:#3a4e62"></div>Future / extensible</div>
+  <div class="legend-item" style="margin-left:auto;font-size:10px;color:#2a3d5a">MediaPulse · Theme 6 · AI for Bharat 2026</div>
+</div>
+
+</body>
+</html>

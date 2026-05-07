@@ -1,0 +1,1895 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>MediaPulse — Patient Safety Signal Intelligence</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Syne:wght@400;500;600;700;800&family=JetBrains+Mono:wght@300;400;500&family=Instrument+Serif:ital@0;1&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<style>
+:root {
+  --void: #050608;
+  --abyss: #0a0d12;
+  --deep: #0f1520;
+  --surface: #141b27;
+  --panel: #1a2235;
+  --border: #1e2d45;
+  --muted: #2a3d5a;
+  --text-dim: #4a6585;
+  --text-mid: #7a9ab8;
+  --text: #b8cfe0;
+  --text-bright: #e0edf8;
+  --white: #f0f7ff;
+  --pulse: #00d4ff;
+  --pulse-dim: rgba(0,212,255,0.12);
+  --pulse-glow: rgba(0,212,255,0.25);
+  --danger: #ff3860;
+  --danger-dim: rgba(255,56,96,0.12);
+  --warn: #ffb020;
+  --warn-dim: rgba(255,176,32,0.12);
+  --good: #00e5a0;
+  --good-dim: rgba(0,229,160,0.10);
+  --violet: #9b6dff;
+  --violet-dim: rgba(155,109,255,0.12);
+  --mono: 'JetBrains Mono', monospace;
+  --display: 'Syne', sans-serif;
+  --serif: 'Instrument Serif', serif;
+}
+
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+html { scroll-behavior: smooth; }
+
+body {
+  font-family: var(--display);
+  background: var(--void);
+  color: var(--text);
+  min-height: 100vh;
+  overflow-x: hidden;
+}
+
+/* ─── GRID NOISE BACKGROUND ─── */
+body::before {
+  content: '';
+  position: fixed;
+  inset: 0;
+  background-image:
+    radial-gradient(ellipse 80% 50% at 20% 10%, rgba(0,212,255,0.04) 0%, transparent 60%),
+    radial-gradient(ellipse 60% 40% at 80% 80%, rgba(155,109,255,0.04) 0%, transparent 60%);
+  pointer-events: none;
+  z-index: 0;
+}
+
+/* ─── TOPBAR ─── */
+.topbar {
+  position: fixed;
+  top: 0; left: 0; right: 0;
+  height: 56px;
+  background: rgba(5,6,8,0.88);
+  backdrop-filter: blur(16px);
+  border-bottom: 1px solid var(--border);
+  display: flex;
+  align-items: center;
+  padding: 0 24px;
+  gap: 20px;
+  z-index: 1000;
+}
+
+.logo {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  text-decoration: none;
+}
+
+.logo-mark {
+  width: 28px;
+  height: 28px;
+  border-radius: 6px;
+  background: linear-gradient(135deg, var(--pulse), var(--violet));
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 14px;
+  flex-shrink: 0;
+  position: relative;
+  overflow: hidden;
+}
+
+.logo-mark::after {
+  content: '';
+  position: absolute;
+  width: 100%;
+  height: 2px;
+  background: rgba(255,255,255,0.3);
+  animation: scan 2s linear infinite;
+}
+
+@keyframes scan {
+  from { top: -2px; } to { top: 30px; }
+}
+
+.logo-text {
+  font-family: var(--display);
+  font-weight: 800;
+  font-size: 17px;
+  color: var(--white);
+  letter-spacing: -0.03em;
+}
+
+.logo-text span { color: var(--pulse); }
+
+.topbar-status {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-family: var(--mono);
+  font-size: 11px;
+  color: var(--text-dim);
+  margin-left: auto;
+}
+
+.status-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--good);
+  animation: pulse-dot 2s ease-in-out infinite;
+}
+
+@keyframes pulse-dot {
+  0%, 100% { opacity: 1; box-shadow: 0 0 0 0 rgba(0,229,160,0.4); }
+  50% { opacity: 0.7; box-shadow: 0 0 0 4px rgba(0,229,160,0); }
+}
+
+.topbar-nav {
+  display: flex;
+  gap: 4px;
+  margin-left: 24px;
+}
+
+.nav-btn {
+  padding: 5px 14px;
+  border-radius: 5px;
+  border: none;
+  background: transparent;
+  color: var(--text-mid);
+  font-family: var(--display);
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: all 0.2s;
+}
+
+.nav-btn:hover { color: var(--text-bright); background: var(--panel); }
+.nav-btn.active { color: var(--pulse); background: var(--pulse-dim); }
+
+/* ─── LAYOUT ─── */
+.layout {
+  display: flex;
+  padding-top: 56px;
+  min-height: 100vh;
+}
+
+.sidebar {
+  width: 240px;
+  background: var(--abyss);
+  border-right: 1px solid var(--border);
+  position: fixed;
+  top: 56px;
+  bottom: 0;
+  left: 0;
+  overflow-y: auto;
+  z-index: 100;
+  padding: 16px 0;
+}
+
+.sidebar::-webkit-scrollbar { width: 3px; }
+.sidebar::-webkit-scrollbar-track { background: transparent; }
+.sidebar::-webkit-scrollbar-thumb { background: var(--muted); border-radius: 2px; }
+
+.sidebar-section {
+  padding: 0 12px;
+  margin-bottom: 8px;
+}
+
+.sidebar-label {
+  font-family: var(--mono);
+  font-size: 9px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--text-dim);
+  padding: 0 8px;
+  margin-bottom: 6px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.add-btn {
+  width: 18px;
+  height: 18px;
+  border-radius: 4px;
+  border: 1px solid var(--border);
+  background: none;
+  color: var(--text-dim);
+  cursor: pointer;
+  font-size: 14px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: all 0.2s;
+  line-height: 1;
+}
+
+.add-btn:hover { border-color: var(--pulse); color: var(--pulse); }
+
+.project-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  border-radius: 6px;
+  cursor: pointer;
+  transition: all 0.2s;
+  position: relative;
+}
+
+.project-item:hover { background: var(--panel); }
+.project-item.active { background: var(--pulse-dim); }
+.project-item.active::before {
+  content: '';
+  position: absolute;
+  left: 0; top: 20%; bottom: 20%;
+  width: 2px;
+  background: var(--pulse);
+  border-radius: 0 2px 2px 0;
+}
+
+.project-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+
+.project-info { flex: 1; min-width: 0; }
+.project-name {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-bright);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.project-meta {
+  font-family: var(--mono);
+  font-size: 10px;
+  color: var(--text-dim);
+}
+
+.project-alert {
+  font-family: var(--mono);
+  font-size: 10px;
+  padding: 1px 5px;
+  border-radius: 3px;
+  background: var(--danger-dim);
+  color: var(--danger);
+}
+
+.main {
+  margin-left: 240px;
+  flex: 1;
+  padding: 24px;
+  position: relative;
+  z-index: 1;
+}
+
+/* ─── PAGE HEADER ─── */
+.page-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  margin-bottom: 28px;
+  gap: 16px;
+}
+
+.page-title {
+  font-family: var(--display);
+  font-size: 22px;
+  font-weight: 700;
+  color: var(--white);
+  letter-spacing: -0.02em;
+}
+
+.page-sub {
+  font-size: 13px;
+  color: var(--text-mid);
+  margin-top: 2px;
+  font-weight: 400;
+}
+
+.btn {
+  padding: 8px 16px;
+  border-radius: 6px;
+  border: 1px solid var(--border);
+  background: var(--panel);
+  color: var(--text-bright);
+  font-family: var(--display);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.2s;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+}
+
+.btn:hover { border-color: var(--pulse); color: var(--pulse); }
+
+.btn-primary {
+  background: var(--pulse);
+  border-color: var(--pulse);
+  color: var(--void);
+}
+
+.btn-primary:hover {
+  background: #33ddff;
+  border-color: #33ddff;
+  color: var(--void);
+}
+
+.btn-danger { border-color: var(--danger-dim); color: var(--danger); }
+.btn-danger:hover { border-color: var(--danger); background: var(--danger-dim); }
+
+/* ─── STAT CARDS ─── */
+.stats-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 16px;
+  margin-bottom: 24px;
+}
+
+.stat-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 18px 20px;
+  position: relative;
+  overflow: hidden;
+  transition: border-color 0.2s;
+}
+
+.stat-card:hover { border-color: var(--muted); }
+
+.stat-card::before {
+  content: '';
+  position: absolute;
+  top: 0; left: 0; right: 0;
+  height: 1px;
+}
+
+.stat-card.pulse-accent::before { background: linear-gradient(90deg, transparent, var(--pulse), transparent); }
+.stat-card.danger-accent::before { background: linear-gradient(90deg, transparent, var(--danger), transparent); }
+.stat-card.warn-accent::before { background: linear-gradient(90deg, transparent, var(--warn), transparent); }
+.stat-card.violet-accent::before { background: linear-gradient(90deg, transparent, var(--violet), transparent); }
+
+.stat-label {
+  font-family: var(--mono);
+  font-size: 10px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--text-dim);
+  margin-bottom: 10px;
+}
+
+.stat-value {
+  font-family: var(--display);
+  font-size: 32px;
+  font-weight: 800;
+  line-height: 1;
+  letter-spacing: -0.03em;
+  color: var(--white);
+  margin-bottom: 6px;
+}
+
+.stat-delta {
+  font-family: var(--mono);
+  font-size: 11px;
+  color: var(--text-dim);
+}
+
+.stat-delta.up { color: var(--good); }
+.stat-delta.down { color: var(--danger); }
+
+.stat-icon {
+  position: absolute;
+  top: 16px;
+  right: 16px;
+  font-size: 20px;
+  opacity: 0.35;
+}
+
+/* ─── PANELS ─── */
+.panels {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 16px;
+  margin-bottom: 24px;
+}
+
+.panel {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  overflow: hidden;
+}
+
+.panel-header {
+  padding: 14px 20px;
+  border-bottom: 1px solid var(--border);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.panel-title {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--text-bright);
+  letter-spacing: -0.01em;
+}
+
+.panel-sub {
+  font-family: var(--mono);
+  font-size: 10px;
+  color: var(--text-dim);
+}
+
+.panel-body { padding: 16px 20px; }
+
+/* ─── CHART CONTAINERS ─── */
+.chart-wrap {
+  position: relative;
+  height: 180px;
+}
+
+/* ─── SENTIMENT BARS ─── */
+.sentiment-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 10px;
+}
+
+.sentiment-label {
+  font-family: var(--mono);
+  font-size: 11px;
+  color: var(--text-mid);
+  width: 60px;
+  flex-shrink: 0;
+}
+
+.sentiment-track {
+  flex: 1;
+  height: 6px;
+  background: var(--deep);
+  border-radius: 3px;
+  overflow: hidden;
+}
+
+.sentiment-fill {
+  height: 100%;
+  border-radius: 3px;
+  transition: width 1s ease;
+}
+
+.sentiment-count {
+  font-family: var(--mono);
+  font-size: 11px;
+  color: var(--text-mid);
+  width: 30px;
+  text-align: right;
+}
+
+/* ─── ADVERSE TERMS ─── */
+.term-list { display: flex; flex-direction: column; gap: 6px; }
+
+.term-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 10px;
+  border-radius: 5px;
+  background: var(--panel);
+  border: 1px solid var(--border);
+}
+
+.term-text {
+  font-family: var(--mono);
+  font-size: 12px;
+  color: var(--danger);
+  flex: 1;
+}
+
+.term-bar-wrap {
+  width: 80px;
+  height: 4px;
+  background: var(--deep);
+  border-radius: 2px;
+}
+
+.term-bar { height: 100%; border-radius: 2px; background: var(--danger); }
+
+.term-count {
+  font-family: var(--mono);
+  font-size: 11px;
+  color: var(--text-dim);
+  width: 20px;
+  text-align: right;
+}
+
+/* ─── SIGNAL FEED ─── */
+.feed-wrap {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  overflow: hidden;
+  margin-bottom: 24px;
+}
+
+.feed-header {
+  padding: 14px 20px;
+  border-bottom: 1px solid var(--border);
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.feed-filters {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.filter-btn {
+  padding: 4px 10px;
+  border-radius: 100px;
+  border: 1px solid var(--border);
+  background: none;
+  color: var(--text-mid);
+  font-family: var(--mono);
+  font-size: 10px;
+  cursor: pointer;
+  transition: all 0.2s;
+}
+
+.filter-btn:hover, .filter-btn.active {
+  border-color: var(--pulse);
+  color: var(--pulse);
+  background: var(--pulse-dim);
+}
+
+.filter-btn.danger-filter.active {
+  border-color: var(--danger);
+  color: var(--danger);
+  background: var(--danger-dim);
+}
+
+.feed-list { max-height: 480px; overflow-y: auto; }
+.feed-list::-webkit-scrollbar { width: 3px; }
+.feed-list::-webkit-scrollbar-track { background: transparent; }
+.feed-list::-webkit-scrollbar-thumb { background: var(--muted); }
+
+.post-card {
+  padding: 14px 20px;
+  border-bottom: 1px solid var(--border);
+  transition: background 0.15s;
+  cursor: pointer;
+}
+
+.post-card:hover { background: var(--panel); }
+.post-card:last-child { border-bottom: none; }
+
+.post-card.adverse { border-left: 2px solid var(--danger); }
+.post-card.pii-flag { border-left: 2px solid var(--warn); }
+
+.post-meta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+
+.source-badge {
+  font-family: var(--mono);
+  font-size: 9px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  padding: 2px 6px;
+  border-radius: 3px;
+  border: 1px solid var(--border);
+  color: var(--text-mid);
+}
+
+.source-badge.reddit { border-color: #ff6314; color: #ff6314; background: rgba(255,99,20,0.08); }
+.source-badge.twitter { border-color: #1d9bf0; color: #1d9bf0; background: rgba(29,155,240,0.08); }
+.source-badge.quora { border-color: #b92b27; color: #b92b27; background: rgba(185,43,39,0.08); }
+.source-badge.patientforums { border-color: var(--violet); color: var(--violet); background: var(--violet-dim); }
+.source-badge.pubmed { border-color: var(--good); color: var(--good); background: var(--good-dim); }
+
+.post-timestamp {
+  font-family: var(--mono);
+  font-size: 10px;
+  color: var(--text-dim);
+  margin-left: auto;
+}
+
+.adverse-badge {
+  font-family: var(--mono);
+  font-size: 9px;
+  padding: 2px 6px;
+  border-radius: 3px;
+  background: var(--danger-dim);
+  color: var(--danger);
+  border: 1px solid rgba(255,56,96,0.2);
+}
+
+.pii-badge {
+  font-family: var(--mono);
+  font-size: 9px;
+  padding: 2px 6px;
+  border-radius: 3px;
+  background: var(--warn-dim);
+  color: var(--warn);
+  border: 1px solid rgba(255,176,32,0.2);
+}
+
+.post-text {
+  font-size: 13px;
+  color: var(--text);
+  line-height: 1.55;
+  margin-bottom: 8px;
+}
+
+.post-text .keyword-highlight {
+  color: var(--pulse);
+  font-weight: 500;
+}
+
+.post-analysis {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.sentiment-chip {
+  font-family: var(--mono);
+  font-size: 10px;
+  padding: 2px 8px;
+  border-radius: 100px;
+}
+
+.sentiment-chip.positive { background: var(--good-dim); color: var(--good); }
+.sentiment-chip.negative { background: var(--danger-dim); color: var(--danger); }
+.sentiment-chip.neutral  { background: rgba(122,154,184,0.12); color: var(--text-mid); }
+
+.safety-score {
+  font-family: var(--mono);
+  font-size: 10px;
+  color: var(--text-dim);
+}
+
+.safety-score span {
+  color: var(--warn);
+  font-weight: 500;
+}
+
+.confidence-pill {
+  font-family: var(--mono);
+  font-size: 10px;
+  color: var(--text-dim);
+}
+
+.confidence-pill span { color: var(--pulse); }
+
+/* ─── SOURCE DIST ─── */
+.source-list { display: flex; flex-direction: column; gap: 8px; }
+.source-row { display: flex; align-items: center; gap: 10px; }
+.source-name { font-size: 12px; font-weight: 600; color: var(--text-bright); width: 120px; }
+.source-track { flex: 1; height: 6px; background: var(--deep); border-radius: 3px; overflow: hidden; }
+.source-fill { height: 100%; border-radius: 3px; }
+.source-count { font-family: var(--mono); font-size: 11px; color: var(--text-dim); width: 30px; text-align: right; }
+
+/* ─── MODAL ─── */
+.modal-overlay {
+  position: fixed;
+  inset: 0;
+  background: rgba(5,6,8,0.85);
+  backdrop-filter: blur(8px);
+  z-index: 2000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.25s;
+}
+
+.modal-overlay.open { opacity: 1; pointer-events: all; }
+
+.modal {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  width: 100%;
+  max-width: 560px;
+  max-height: 85vh;
+  overflow-y: auto;
+  transform: translateY(20px);
+  transition: transform 0.25s;
+}
+
+.modal-overlay.open .modal { transform: translateY(0); }
+
+.modal-header {
+  padding: 20px 24px;
+  border-bottom: 1px solid var(--border);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.modal-title {
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--white);
+}
+
+.modal-close {
+  width: 28px;
+  height: 28px;
+  border-radius: 6px;
+  border: 1px solid var(--border);
+  background: none;
+  color: var(--text-mid);
+  cursor: pointer;
+  font-size: 16px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: all 0.2s;
+}
+
+.modal-close:hover { border-color: var(--danger); color: var(--danger); }
+
+.modal-body { padding: 24px; }
+
+.form-group { margin-bottom: 18px; }
+
+.form-label {
+  display: block;
+  font-family: var(--mono);
+  font-size: 10px;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--text-dim);
+  margin-bottom: 7px;
+}
+
+.form-input, .form-textarea, .form-select {
+  width: 100%;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 9px 12px;
+  color: var(--text-bright);
+  font-family: var(--display);
+  font-size: 13px;
+  transition: border-color 0.2s;
+  outline: none;
+}
+
+.form-input:focus, .form-textarea:focus, .form-select:focus {
+  border-color: var(--pulse);
+}
+
+.form-textarea { min-height: 80px; resize: vertical; }
+.form-select { cursor: pointer; }
+
+.keyword-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 8px 12px;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  min-height: 44px;
+}
+
+.keyword-tag {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 8px;
+  background: var(--pulse-dim);
+  border: 1px solid rgba(0,212,255,0.2);
+  border-radius: 3px;
+  font-family: var(--mono);
+  font-size: 11px;
+  color: var(--pulse);
+}
+
+.keyword-tag button {
+  background: none;
+  border: none;
+  color: var(--pulse);
+  cursor: pointer;
+  font-size: 13px;
+  line-height: 1;
+  opacity: 0.6;
+  transition: opacity 0.15s;
+}
+
+.keyword-tag button:hover { opacity: 1; }
+
+.keyword-input-row { display: flex; gap: 8px; margin-top: 8px; }
+
+.source-checks { display: flex; flex-direction: column; gap: 8px; }
+
+.source-check {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 12px;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  cursor: pointer;
+  transition: border-color 0.2s;
+}
+
+.source-check:hover { border-color: var(--muted); }
+.source-check.selected { border-color: var(--pulse); background: var(--pulse-dim); }
+
+.source-check input[type="checkbox"] { display: none; }
+
+.source-check-mark {
+  width: 16px;
+  height: 16px;
+  border-radius: 4px;
+  border: 1px solid var(--border);
+  background: var(--deep);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  transition: all 0.2s;
+}
+
+.source-check.selected .source-check-mark {
+  background: var(--pulse);
+  border-color: var(--pulse);
+}
+
+.source-check-mark::after {
+  content: '✓';
+  font-size: 10px;
+  color: var(--void);
+  display: none;
+}
+
+.source-check.selected .source-check-mark::after { display: block; }
+
+.source-check-info { flex: 1; }
+.source-check-name { font-size: 13px; font-weight: 600; color: var(--text-bright); }
+.source-check-type { font-family: var(--mono); font-size: 10px; color: var(--text-dim); }
+
+.latency-select { margin-left: auto; }
+
+.modal-footer {
+  padding: 16px 24px;
+  border-top: 1px solid var(--border);
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+}
+
+/* ─── ADMIN / ENGINES ─── */
+.engine-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+  gap: 12px;
+}
+
+.engine-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 16px;
+  transition: border-color 0.2s;
+}
+
+.engine-card:hover { border-color: var(--muted); }
+
+.engine-icon { font-size: 24px; margin-bottom: 8px; }
+.engine-name { font-size: 14px; font-weight: 700; color: var(--white); margin-bottom: 2px; }
+.engine-type { font-family: var(--mono); font-size: 10px; color: var(--text-dim); }
+
+.engine-status {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  margin-top: 10px;
+  font-family: var(--mono);
+  font-size: 10px;
+  color: var(--good);
+}
+
+.engine-status-dot { width: 5px; height: 5px; border-radius: 50%; background: var(--good); }
+
+/* ─── SAFETY SIGNAL CARDS ─── */
+.signal-cards { display: flex; flex-direction: column; gap: 10px; }
+
+.signal-card {
+  background: var(--panel);
+  border: 1px solid rgba(255,56,96,0.2);
+  border-radius: 8px;
+  padding: 12px 16px;
+  border-left: 3px solid var(--danger);
+}
+
+.signal-card-header { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; }
+.signal-score {
+  font-family: var(--mono);
+  font-size: 11px;
+  padding: 2px 8px;
+  border-radius: 3px;
+  background: var(--danger-dim);
+  color: var(--danger);
+}
+
+.signal-text {
+  font-size: 12px;
+  color: var(--text);
+  line-height: 1.5;
+  margin-bottom: 6px;
+}
+
+.signal-terms { display: flex; gap: 4px; flex-wrap: wrap; }
+
+.signal-term {
+  font-family: var(--mono);
+  font-size: 10px;
+  padding: 1px 6px;
+  border-radius: 2px;
+  background: var(--danger-dim);
+  color: var(--danger);
+}
+
+/* ─── TABS ─── */
+.tabs {
+  display: flex;
+  gap: 2px;
+  border-bottom: 1px solid var(--border);
+  margin-bottom: 20px;
+}
+
+.tab {
+  padding: 10px 16px;
+  background: none;
+  border: none;
+  border-bottom: 2px solid transparent;
+  margin-bottom: -1px;
+  color: var(--text-mid);
+  font-family: var(--display);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.2s;
+}
+
+.tab:hover { color: var(--text-bright); }
+.tab.active { color: var(--pulse); border-bottom-color: var(--pulse); }
+
+/* ─── VIEWS ─── */
+.view { display: none; }
+.view.active { display: block; }
+
+/* ─── ANIMATIONS ─── */
+@keyframes fadeInUp {
+  from { opacity: 0; transform: translateY(12px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+
+.animate-in {
+  animation: fadeInUp 0.4s ease forwards;
+}
+
+/* ─── EMPTY STATE ─── */
+.empty-state {
+  text-align: center;
+  padding: 60px 24px;
+  color: var(--text-dim);
+}
+
+.empty-icon { font-size: 40px; margin-bottom: 12px; opacity: 0.5; }
+.empty-title { font-size: 16px; font-weight: 700; color: var(--text-mid); margin-bottom: 6px; }
+.empty-desc { font-size: 13px; }
+
+/* ─── TOAST ─── */
+.toast-container {
+  position: fixed;
+  bottom: 24px;
+  right: 24px;
+  z-index: 3000;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.toast {
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 12px 16px;
+  font-size: 13px;
+  color: var(--text-bright);
+  box-shadow: 0 8px 32px rgba(0,0,0,0.4);
+  animation: slideInRight 0.3s ease;
+  max-width: 320px;
+}
+
+.toast.success { border-left: 3px solid var(--good); }
+.toast.error   { border-left: 3px solid var(--danger); }
+.toast.info    { border-left: 3px solid var(--pulse); }
+
+@keyframes slideInRight {
+  from { transform: translateX(100%); opacity: 0; }
+  to   { transform: translateX(0); opacity: 1; }
+}
+
+/* ─── LOADING ─── */
+.loading-spinner {
+  display: inline-block;
+  width: 16px;
+  height: 16px;
+  border: 2px solid var(--border);
+  border-top-color: var(--pulse);
+  border-radius: 50%;
+  animation: spin 0.7s linear infinite;
+  flex-shrink: 0;
+}
+
+@keyframes spin { to { transform: rotate(360deg); } }
+
+/* ─── RESPONSIVE ─── */
+@media (max-width: 900px) {
+  .sidebar { display: none; }
+  .main { margin-left: 0; }
+  .stats-grid { grid-template-columns: 1fr 1fr; }
+  .panels { grid-template-columns: 1fr; }
+}
+</style>
+</head>
+<body>
+
+<!-- TOPBAR -->
+<div class="topbar">
+  <a class="logo" href="#">
+    <div class="logo-mark">🔬</div>
+    <span class="logo-text">Media<span>Pulse</span></span>
+  </a>
+  <div class="topbar-nav">
+    <button class="nav-btn active" onclick="switchView('dashboard')">Dashboard</button>
+    <button class="nav-btn" onclick="switchView('feed')">Signal Feed</button>
+    <button class="nav-btn" onclick="switchView('admin')">Admin</button>
+  </div>
+  <div class="topbar-status">
+    <div class="status-dot"></div>
+    <span id="status-text">Live · fetching signals...</span>
+  </div>
+</div>
+
+<div class="layout">
+  <!-- SIDEBAR -->
+  <aside class="sidebar">
+    <div class="sidebar-section">
+      <div class="sidebar-label">
+        Projects
+        <button class="add-btn" onclick="openCreateModal()">+</button>
+      </div>
+      <div id="project-list"></div>
+    </div>
+  </aside>
+
+  <!-- MAIN -->
+  <main class="main">
+
+    <!-- DASHBOARD VIEW -->
+    <div class="view active" id="view-dashboard">
+      <div class="page-header">
+        <div>
+          <div class="page-title" id="project-title">Loading...</div>
+          <div class="page-sub" id="project-desc">Initialising signal acquisition...</div>
+        </div>
+        <div style="display:flex;gap:8px;">
+          <button class="btn" onclick="fetchData()"><span id="fetch-icon">↺</span> Fetch Now</button>
+          <button class="btn btn-primary" onclick="openCreateModal()">+ New Project</button>
+        </div>
+      </div>
+
+      <div class="stats-grid" id="stats-grid">
+        <div class="stat-card pulse-accent animate-in">
+          <div class="stat-label">Total Signals</div>
+          <div class="stat-value" id="stat-total">—</div>
+          <div class="stat-icon">📡</div>
+          <div class="stat-delta" id="stat-total-delta">Loading...</div>
+        </div>
+        <div class="stat-card danger-accent animate-in" style="animation-delay:0.05s">
+          <div class="stat-label">Adverse Events</div>
+          <div class="stat-value" id="stat-adverse" style="color:var(--danger)">—</div>
+          <div class="stat-icon">⚠️</div>
+          <div class="stat-delta" id="stat-adverse-rate">—</div>
+        </div>
+        <div class="stat-card warn-accent animate-in" style="animation-delay:0.1s">
+          <div class="stat-label">PII Flags</div>
+          <div class="stat-value" id="stat-pii" style="color:var(--warn)">—</div>
+          <div class="stat-icon">🔒</div>
+          <div class="stat-delta">Needs redaction</div>
+        </div>
+        <div class="stat-card violet-accent animate-in" style="animation-delay:0.15s">
+          <div class="stat-label">Avg Safety Score</div>
+          <div class="stat-value" id="stat-safety" style="color:var(--violet)">—</div>
+          <div class="stat-icon">🛡️</div>
+          <div class="stat-delta">0 = safe · 1 = critical</div>
+        </div>
+      </div>
+
+      <div class="panels">
+        <!-- Timeline chart -->
+        <div class="panel" style="grid-column:1/-1">
+          <div class="panel-header">
+            <div>
+              <div class="panel-title">Signal Timeline</div>
+              <div class="panel-sub">7-day signal acquisition with adverse event overlay</div>
+            </div>
+          </div>
+          <div class="panel-body">
+            <div class="chart-wrap" style="height:200px">
+              <canvas id="timeline-chart"></canvas>
+            </div>
+          </div>
+        </div>
+
+        <!-- Sentiment -->
+        <div class="panel">
+          <div class="panel-header">
+            <div class="panel-title">Sentiment Distribution</div>
+          </div>
+          <div class="panel-body">
+            <div id="sentiment-bars"></div>
+            <div class="chart-wrap" style="height:140px;margin-top:16px">
+              <canvas id="sentiment-chart"></canvas>
+            </div>
+          </div>
+        </div>
+
+        <!-- Source distribution -->
+        <div class="panel">
+          <div class="panel-header">
+            <div class="panel-title">Source Distribution</div>
+          </div>
+          <div class="panel-body">
+            <div class="source-list" id="source-dist"></div>
+          </div>
+        </div>
+
+        <!-- Safety signals -->
+        <div class="panel">
+          <div class="panel-header">
+            <div class="panel-title">Top Safety Signals</div>
+            <button class="filter-btn danger-filter active" style="font-size:10px">CRITICAL</button>
+          </div>
+          <div class="panel-body">
+            <div class="signal-cards" id="safety-signals"></div>
+          </div>
+        </div>
+
+        <!-- Adverse terms -->
+        <div class="panel">
+          <div class="panel-header">
+            <div class="panel-title">Trending Adverse Terms</div>
+          </div>
+          <div class="panel-body">
+            <div class="term-list" id="adverse-terms"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- FEED VIEW -->
+    <div class="view" id="view-feed">
+      <div class="page-header">
+        <div>
+          <div class="page-title">Signal Feed</div>
+          <div class="page-sub">Live patient-generated content with NLP analysis</div>
+        </div>
+        <button class="btn" onclick="fetchData()">↺ Refresh Feed</button>
+      </div>
+
+      <div class="feed-wrap">
+        <div class="feed-header">
+          <div class="panel-title" style="margin-right:8px;">All Sources</div>
+          <div class="feed-filters">
+            <button class="filter-btn active" onclick="applyFeedFilter(this,'all')">All</button>
+            <button class="filter-btn" onclick="applyFeedFilter(this,'reddit')">Reddit</button>
+            <button class="filter-btn" onclick="applyFeedFilter(this,'twitter')">X/Twitter</button>
+            <button class="filter-btn" onclick="applyFeedFilter(this,'quora')">Quora</button>
+            <button class="filter-btn" onclick="applyFeedFilter(this,'patientforums')">Forums</button>
+            <button class="filter-btn" onclick="applyFeedFilter(this,'pubmed')">PubMed</button>
+            <button class="filter-btn danger-filter" onclick="applyFeedFilter(this,'adverse')">⚠ Adverse Only</button>
+          </div>
+        </div>
+        <div class="feed-list" id="feed-list">
+          <div class="empty-state"><div class="loading-spinner" style="margin:0 auto"></div></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ADMIN VIEW -->
+    <div class="view" id="view-admin">
+      <div class="page-header">
+        <div>
+          <div class="page-title">Engine Administration</div>
+          <div class="page-sub">Configure and manage data acquisition engines</div>
+        </div>
+        <button class="btn btn-primary" onclick="openEngineModal()">+ Register Engine</button>
+      </div>
+
+      <div class="engine-grid" id="engine-grid"></div>
+    </div>
+
+  </main>
+</div>
+
+<!-- CREATE PROJECT MODAL -->
+<div class="modal-overlay" id="create-modal" onclick="closeModal('create-modal')">
+  <div class="modal" onclick="event.stopPropagation()">
+    <div class="modal-header">
+      <div class="modal-title">New Monitoring Project</div>
+      <button class="modal-close" onclick="closeModal('create-modal')">✕</button>
+    </div>
+    <div class="modal-body">
+      <div class="form-group">
+        <label class="form-label">Project Name</label>
+        <input class="form-input" id="new-name" placeholder="e.g. Ozempic Adverse Event Monitoring">
+      </div>
+      <div class="form-group">
+        <label class="form-label">Description</label>
+        <textarea class="form-textarea" id="new-desc" placeholder="Describe the monitoring objective..."></textarea>
+      </div>
+      <div class="form-group">
+        <label class="form-label">Keywords to Monitor</label>
+        <div class="keyword-tags" id="keyword-tags"></div>
+        <div class="keyword-input-row">
+          <input class="form-input" id="keyword-input" placeholder="Type a keyword and press Enter" style="flex:1">
+          <button class="btn" onclick="addKeyword()">Add</button>
+        </div>
+      </div>
+      <div class="form-group">
+        <label class="form-label">Data Sources & Latency</label>
+        <div class="source-checks" id="source-checks"></div>
+      </div>
+    </div>
+    <div class="modal-footer">
+      <button class="btn" onclick="closeModal('create-modal')">Cancel</button>
+      <button class="btn btn-primary" onclick="createProject()">Create Project</button>
+    </div>
+  </div>
+</div>
+
+<!-- REGISTER ENGINE MODAL -->
+<div class="modal-overlay" id="engine-modal" onclick="closeModal('engine-modal')">
+  <div class="modal" onclick="event.stopPropagation()">
+    <div class="modal-header">
+      <div class="modal-title">Register New Engine</div>
+      <button class="modal-close" onclick="closeModal('engine-modal')">✕</button>
+    </div>
+    <div class="modal-body">
+      <div class="form-group">
+        <label class="form-label">Engine ID</label>
+        <input class="form-input" id="eng-id" placeholder="e.g. healthunlocked">
+      </div>
+      <div class="form-group">
+        <label class="form-label">Display Name</label>
+        <input class="form-input" id="eng-name" placeholder="e.g. HealthUnlocked Forum">
+      </div>
+      <div class="form-group">
+        <label class="form-label">Icon (Emoji)</label>
+        <input class="form-input" id="eng-icon" placeholder="🏥" style="width:80px">
+      </div>
+      <div class="form-group">
+        <label class="form-label">Engine Type</label>
+        <select class="form-select" id="eng-type">
+          <option value="api">API Integration</option>
+          <option value="scraper">Web Scraper</option>
+          <option value="rss">RSS Feed</option>
+          <option value="webhook">Webhook</option>
+        </select>
+      </div>
+    </div>
+    <div class="modal-footer">
+      <button class="btn" onclick="closeModal('engine-modal')">Cancel</button>
+      <button class="btn btn-primary" onclick="registerEngine()">Register Engine</button>
+    </div>
+  </div>
+</div>
+
+<!-- TOAST CONTAINER -->
+<div class="toast-container" id="toast-container"></div>
+
+<script>
+const API = 'http://localhost:8000';
+
+let currentProjectId = 'demo-project-001';
+let analyticsData = null;
+let feedData = [];
+let feedFilter = 'all';
+let engines = [];
+let timelineChart = null;
+let sentimentChart = null;
+let newKeywords = [];
+let selectedSources = {};
+
+// ─── INIT ─────────────────────────────────────────────────────────────────────
+async function init() {
+  await loadEngines();
+  await loadProjects();
+  await refreshAll();
+  // Auto-refresh every 30s
+  setInterval(refreshAll, 30000);
+}
+
+// ─── VIEW SWITCHER ─────────────────────────────────────────────────────────────
+function switchView(view) {
+  document.querySelectorAll('.view').forEach(v => v.classList.remove('active'));
+  document.querySelectorAll('.nav-btn').forEach(b => b.classList.remove('active'));
+  document.getElementById('view-' + view).classList.add('active');
+  event.target.classList.add('active');
+  if (view === 'admin') renderEngineGrid();
+  if (view === 'feed') renderFeed();
+}
+
+// ─── API HELPERS ───────────────────────────────────────────────────────────────
+async function apiGet(path) {
+  const r = await fetch(API + path);
+  if (!r.ok) throw new Error(`API ${r.status}`);
+  return r.json();
+}
+
+async function apiPost(path, body) {
+  const r = await fetch(API + path, {
+    method: 'POST',
+    headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify(body),
+  });
+  if (!r.ok) throw new Error(`API ${r.status}`);
+  return r.json();
+}
+
+async function apiDelete(path) {
+  const r = await fetch(API + path, { method: 'DELETE' });
+  if (!r.ok) throw new Error(`API ${r.status}`);
+  return r.json();
+}
+
+// ─── ENGINES ──────────────────────────────────────────────────────────────────
+async function loadEngines() {
+  try {
+    engines = await apiGet('/engines');
+  } catch(e) {
+    engines = [
+      {id:'reddit', name:'Reddit', icon:'🟠', type:'api', status:'active', latencies:['real_time','daily','weekly']},
+      {id:'twitter', name:'X (Twitter)', icon:'𝕏', type:'api', status:'active', latencies:['real_time','daily']},
+      {id:'quora', name:'Quora', icon:'🔴', type:'scraper', status:'active', latencies:['daily','weekly']},
+      {id:'pubmed', name:'PubMed', icon:'🔬', type:'api', status:'active', latencies:['daily','weekly']},
+      {id:'patientforums', name:'Patient Forums', icon:'💬', type:'scraper', status:'active', latencies:['daily','weekly']},
+    ];
+  }
+}
+
+function renderEngineGrid() {
+  const grid = document.getElementById('engine-grid');
+  grid.innerHTML = engines.map(e => `
+    <div class="engine-card">
+      <div class="engine-icon">${e.icon}</div>
+      <div class="engine-name">${e.name}</div>
+      <div class="engine-type">${e.type.toUpperCase()} &nbsp;·&nbsp; ${(e.latencies||[]).join(', ')}</div>
+      <div class="engine-status">
+        <div class="engine-status-dot"></div>
+        Active
+      </div>
+    </div>
+  `).join('');
+}
+
+async function registerEngine() {
+  const id = document.getElementById('eng-id').value.trim();
+  const name = document.getElementById('eng-name').value.trim();
+  const icon = document.getElementById('eng-icon').value.trim() || '🔗';
+  const type = document.getElementById('eng-type').value;
+  if (!id || !name) { toast('Engine ID and Name required', 'error'); return; }
+  try {
+    const e = await apiPost('/engines', { id, name, icon, type, latencies: ['daily', 'weekly'] });
+    engines.push(e);
+    closeModal('engine-modal');
+    renderEngineGrid();
+    toast(`Engine "${name}" registered`, 'success');
+  } catch(err) {
+    toast('Failed to register engine', 'error');
+  }
+}
+
+// ─── PROJECTS ─────────────────────────────────────────────────────────────────
+async function loadProjects() {
+  let projects = [];
+  try {
+    projects = await apiGet('/projects');
+  } catch(e) {
+    projects = [];
+  }
+  const list = document.getElementById('project-list');
+  const colors = ['#00d4ff','#ff3860','#ffb020','#9b6dff','#00e5a0'];
+  list.innerHTML = projects.map((p, i) => `
+    <div class="project-item ${p.id === currentProjectId ? 'active' : ''}"
+         onclick="selectProject('${p.id}')">
+      <div class="project-dot" style="background:${colors[i%colors.length]}"></div>
+      <div class="project-info">
+        <div class="project-name">${p.name}</div>
+        <div class="project-meta">${p.post_count || 0} signals</div>
+      </div>
+      ${p.adverse_count > 0 ? `<div class="project-alert">⚠ ${p.adverse_count}</div>` : ''}
+    </div>
+  `).join('') || '<div style="padding:8px 10px;font-size:12px;color:var(--text-dim)">No projects yet</div>';
+}
+
+async function selectProject(pid) {
+  currentProjectId = pid;
+  await loadProjects();
+  await refreshAll();
+}
+
+// ─── DATA REFRESH ─────────────────────────────────────────────────────────────
+async function refreshAll() {
+  await loadAnalytics();
+  await loadFeed();
+}
+
+async function loadAnalytics() {
+  try {
+    analyticsData = await apiGet(`/projects/${currentProjectId}/analytics`);
+    const proj = await apiGet(`/projects/${currentProjectId}`);
+    document.getElementById('project-title').textContent = proj.name;
+    document.getElementById('project-desc').textContent = proj.description;
+    renderStats();
+    renderTimeline();
+    renderSentiment();
+    renderSources();
+    renderSafetySignals();
+    renderAdverseTerms();
+  } catch(e) {
+    document.getElementById('project-title').textContent = 'Diabetes Drug Monitoring';
+    document.getElementById('project-desc').textContent = 'Demo mode — connect backend for live data';
+    renderDemoData();
+  }
+}
+
+async function loadFeed() {
+  try {
+    const data = await apiGet(`/projects/${currentProjectId}/feed?limit=50`);
+    feedData = data.posts || [];
+    renderFeed();
+  } catch(e) { feedData = []; }
+}
+
+async function fetchData() {
+  const icon = document.getElementById('fetch-icon');
+  icon.innerHTML = '<span class="loading-spinner"></span>';
+  try {
+    await apiPost(`/projects/${currentProjectId}/fetch`, {});
+    await refreshAll();
+    toast('Signal acquisition complete', 'success');
+  } catch(e) {
+    toast('Using demo data', 'info');
+    renderDemoData();
+  }
+  icon.textContent = '↺';
+}
+
+// ─── RENDER STATS ─────────────────────────────────────────────────────────────
+function renderStats() {
+  if (!analyticsData) return;
+  document.getElementById('stat-total').textContent = analyticsData.total_posts;
+  document.getElementById('stat-adverse').textContent = analyticsData.adverse_events;
+  document.getElementById('stat-adverse-rate').textContent = `${(analyticsData.adverse_rate*100).toFixed(1)}% adverse rate`;
+  document.getElementById('stat-pii').textContent = analyticsData.pii_flags;
+  document.getElementById('stat-safety').textContent = analyticsData.avg_safety_score.toFixed(2);
+}
+
+// ─── TIMELINE CHART ───────────────────────────────────────────────────────────
+function renderTimeline() {
+  if (!analyticsData?.timeline) return;
+  const tl = analyticsData.timeline;
+  const labels = tl.map(t => t.date);
+  const ctx = document.getElementById('timeline-chart').getContext('2d');
+  if (timelineChart) timelineChart.destroy();
+  timelineChart = new Chart(ctx, {
+    type: 'bar',
+    data: {
+      labels,
+      datasets: [
+        {
+          label: 'Total Signals',
+          data: tl.map(t => t.total),
+          backgroundColor: 'rgba(0,212,255,0.15)',
+          borderColor: 'rgba(0,212,255,0.6)',
+          borderWidth: 1,
+          borderRadius: 3,
+        },
+        {
+          label: 'Adverse Events',
+          data: tl.map(t => t.adverse),
+          backgroundColor: 'rgba(255,56,96,0.5)',
+          borderColor: 'rgba(255,56,96,0.8)',
+          borderWidth: 1,
+          borderRadius: 3,
+          type: 'line',
+          fill: false,
+          tension: 0.4,
+          pointBackgroundColor: '#ff3860',
+          pointRadius: 4,
+        }
+      ]
+    },
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      plugins: { legend: { labels: { color: '#7a9ab8', font: { family: 'JetBrains Mono', size: 10 }, boxWidth: 10 } } },
+      scales: {
+        x: { ticks: { color: '#4a6585', font: { family: 'JetBrains Mono', size: 10 } }, grid: { color: 'rgba(255,255,255,0.03)' } },
+        y: { ticks: { color: '#4a6585', font: { family: 'JetBrains Mono', size: 10 } }, grid: { color: 'rgba(255,255,255,0.04)' }, beginAtZero: true }
+      }
+    }
+  });
+}
+
+// ─── SENTIMENT ────────────────────────────────────────────────────────────────
+function renderSentiment() {
+  if (!analyticsData?.sentiment_distribution) return;
+  const sd = analyticsData.sentiment_distribution;
+  const total = sd.positive + sd.negative + sd.neutral || 1;
+  document.getElementById('sentiment-bars').innerHTML = `
+    <div class="sentiment-item">
+      <div class="sentiment-label">Positive</div>
+      <div class="sentiment-track"><div class="sentiment-fill" style="width:${sd.positive/total*100}%;background:var(--good)"></div></div>
+      <div class="sentiment-count">${sd.positive}</div>
+    </div>
+    <div class="sentiment-item">
+      <div class="sentiment-label">Negative</div>
+      <div class="sentiment-track"><div class="sentiment-fill" style="width:${sd.negative/total*100}%;background:var(--danger)"></div></div>
+      <div class="sentiment-count">${sd.negative}</div>
+    </div>
+    <div class="sentiment-item">
+      <div class="sentiment-label">Neutral</div>
+      <div class="sentiment-track"><div class="sentiment-fill" style="width:${sd.neutral/total*100}%;background:var(--text-dim)"></div></div>
+      <div class="sentiment-count">${sd.neutral}</div>
+    </div>
+  `;
+  const ctx2 = document.getElementById('sentiment-chart').getContext('2d');
+  if (sentimentChart) sentimentChart.destroy();
+  sentimentChart = new Chart(ctx2, {
+    type: 'doughnut',
+    data: {
+      labels: ['Positive', 'Negative', 'Neutral'],
+      datasets: [{ data: [sd.positive, sd.negative, sd.neutral], backgroundColor: ['rgba(0,229,160,0.7)','rgba(255,56,96,0.7)','rgba(74,101,133,0.5)'], borderWidth: 0, hoverOffset: 4 }]
+    },
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      cutout: '72%',
+      plugins: { legend: { display: false } }
+    }
+  });
+}
+
+// ─── SOURCE DIST ──────────────────────────────────────────────────────────────
+function renderSources() {
+  if (!analyticsData?.source_distribution) return;
+  const sd = analyticsData.source_distribution;
+  const max = Math.max(...Object.values(sd)) || 1;
+  const colors = { reddit:'#ff6314', twitter:'#1d9bf0', quora:'#b92b27', patientforums:'#9b6dff', pubmed:'#00e5a0' };
+  document.getElementById('source-dist').innerHTML = Object.entries(sd).map(([src, count]) => `
+    <div class="source-row">
+      <div class="source-name">${src.charAt(0).toUpperCase() + src.slice(1)}</div>
+      <div class="source-track"><div class="source-fill" style="width:${count/max*100}%;background:${colors[src]||'#7a9ab8'}"></div></div>
+      <div class="source-count">${count}</div>
+    </div>
+  `).join('');
+}
+
+// ─── SAFETY SIGNALS ───────────────────────────────────────────────────────────
+function renderSafetySignals() {
+  if (!analyticsData?.safety_signals) return;
+  document.getElementById('safety-signals').innerHTML = analyticsData.safety_signals.map(s => `
+    <div class="signal-card">
+      <div class="signal-card-header">
+        <span class="source-badge ${s.source}">${s.source}</span>
+        <span class="signal-score">Safety: ${s.safety_score.toFixed(2)}</span>
+        <span style="font-family:var(--mono);font-size:10px;color:var(--text-dim);margin-left:auto">${formatTime(s.timestamp)}</span>
+      </div>
+      <div class="signal-text">${s.text}</div>
+      <div class="signal-terms">
+        ${s.adverse_terms.map(t => `<span class="signal-term">${t}</span>`).join('')}
+      </div>
+    </div>
+  `).join('');
+}
+
+// ─── ADVERSE TERMS ────────────────────────────────────────────────────────────
+function renderAdverseTerms() {
+  if (!analyticsData?.top_adverse_terms) return;
+  const terms = analyticsData.top_adverse_terms;
+  const max = terms[0]?.count || 1;
+  document.getElementById('adverse-terms').innerHTML = terms.slice(0,8).map(t => `
+    <div class="term-item">
+      <div class="term-text">${t.term}</div>
+      <div class="term-bar-wrap"><div class="term-bar" style="width:${t.count/max*100}%"></div></div>
+      <div class="term-count">${t.count}</div>
+    </div>
+  `).join('');
+}
+
+// ─── FEED ─────────────────────────────────────────────────────────────────────
+function applyFeedFilter(btn, filter) {
+  document.querySelectorAll('.feed-filters .filter-btn').forEach(b => b.classList.remove('active'));
+  btn.classList.add('active');
+  feedFilter = filter;
+  renderFeed();
+}
+
+function renderFeed() {
+  let posts = [...feedData];
+  if (feedFilter !== 'all') {
+    if (feedFilter === 'adverse') {
+      posts = posts.filter(p => p.analysis?.adverse_event);
+    } else {
+      posts = posts.filter(p => p.source === feedFilter);
+    }
+  }
+  const list = document.getElementById('feed-list');
+  if (!posts.length) {
+    list.innerHTML = '<div class="empty-state"><div class="empty-icon">🔍</div><div class="empty-title">No signals found</div><div class="empty-desc">Try a different filter or trigger a fetch</div></div>';
+    return;
+  }
+  list.innerHTML = posts.map(p => {
+    const a = p.analysis || {};
+    const isAdverse = a.adverse_event;
+    const isPii = a.pii_detected;
+    let cls = '';
+    if (isAdverse) cls = 'adverse';
+    else if (isPii) cls = 'pii-flag';
+    const highlightedText = highlightKeywords(p.text, p.keywords_matched || []);
+    return `
+      <div class="post-card ${cls}">
+        <div class="post-meta">
+          <span class="source-badge ${p.source}">${p.source}</span>
+          ${isAdverse ? '<span class="adverse-badge">⚠ Adverse Event</span>' : ''}
+          ${isPii ? '<span class="pii-badge">🔒 PII Detected</span>' : ''}
+          <span class="post-timestamp">${formatTime(p.timestamp)}</span>
+        </div>
+        <div class="post-text">${highlightedText}</div>
+        <div class="post-analysis">
+          <span class="sentiment-chip ${a.sentiment}">${a.sentiment || 'unknown'}</span>
+          ${isAdverse ? `<span class="safety-score">Safety: <span>${(a.safety_score||0).toFixed(2)}</span></span>` : ''}
+          <span class="confidence-pill">Confidence: <span>${((a.confidence||0)*100).toFixed(0)}%</span></span>
+          ${(a.entities||[]).length > 0 ? `<span class="confidence-pill">${a.entities.length} entities</span>` : ''}
+        </div>
+      </div>
+    `;
+  }).join('');
+}
+
+function highlightKeywords(text, keywords) {
+  let out = text;
+  (keywords || []).forEach(kw => {
+    const re = new RegExp(`(${kw})`, 'gi');
+    out = out.replace(re, '<span class="keyword-highlight">$1</span>');
+  });
+  return out;
+}
+
+// ─── CREATE PROJECT ───────────────────────────────────────────────────────────
+function openCreateModal() {
+  newKeywords = [];
+  selectedSources = {};
+  document.getElementById('new-name').value = '';
+  document.getElementById('new-desc').value = '';
+  document.getElementById('keyword-input').value = '';
+  document.getElementById('keyword-tags').innerHTML = '';
+  renderSourceChecks();
+  openModal('create-modal');
+}
+
+function renderSourceChecks() {
+  const container = document.getElementById('source-checks');
+  container.innerHTML = engines.map(e => `
+    <label class="source-check" id="src-${e.id}" onclick="toggleSource('${e.id}', this)">
+      <input type="checkbox" id="chk-${e.id}">
+      <div class="source-check-mark"></div>
+      <div class="source-check-info">
+        <div class="source-check-name">${e.icon} ${e.name}</div>
+        <div class="source-check-type">${e.type}</div>
+      </div>
+      <div class="latency-select">
+        <select class="form-select" style="width:auto;padding:4px 8px;font-size:11px" id="lat-${e.id}" onclick="event.stopPropagation()">
+          ${(e.latencies||['daily']).map(l => `<option value="${l}">${l.replace('_',' ')}</option>`).join('')}
+        </select>
+      </div>
+    </label>
+  `).join('');
+}
+
+function toggleSource(id, el) {
+  el.classList.toggle('selected');
+  selectedSources[id] = el.classList.contains('selected');
+}
+
+function addKeyword() {
+  const input = document.getElementById('keyword-input');
+  const val = input.value.trim();
+  if (!val || newKeywords.includes(val)) { input.value = ''; return; }
+  newKeywords.push(val);
+  renderKeywordTags();
+  input.value = '';
+}
+
+document.addEventListener('keydown', e => {
+  if (e.key === 'Enter' && document.activeElement.id === 'keyword-input') addKeyword();
+});
+
+function removeKeyword(kw) {
+  newKeywords = newKeywords.filter(k => k !== kw);
+  renderKeywordTags();
+}
+
+function renderKeywordTags() {
+  document.getElementById('keyword-tags').innerHTML = newKeywords.map(kw => `
+    <div class="keyword-tag">${kw}<button onclick="removeKeyword('${kw}')">×</button></div>
+  `).join('');
+}
+
+async function createProject() {
+  const name = document.getElementById('new-name').value.trim();
+  const desc = document.getElementById('new-desc').value.trim();
+  if (!name) { toast('Project name is required', 'error'); return; }
+  if (!newKeywords.length) { toast('Add at least one keyword', 'error'); return; }
+  const sources = Object.entries(selectedSources)
+    .filter(([,v]) => v)
+    .map(([id]) => ({
+      engine_id: id,
+      latency: document.getElementById('lat-' + id)?.value || 'daily'
+    }));
+  if (!sources.length) { toast('Select at least one source', 'error'); return; }
+  try {
+    const proj = await apiPost('/projects', { name, description: desc, keywords: newKeywords, sources });
+    currentProjectId = proj.id;
+    closeModal('create-modal');
+    await loadProjects();
+    await refreshAll();
+    toast(`Project "${name}" created`, 'success');
+  } catch(err) {
+    toast('Failed to create project', 'error');
+  }
+}
+
+// ─── ENGINE MODAL ─────────────────────────────────────────────────────────────
+function openEngineModal() {
+  document.getElementById('eng-id').value = '';
+  document.getElementById('eng-name').value = '';
+  document.getElementById('eng-icon').value = '';
+  openModal('engine-modal');
+}
+
+// ─── MODAL HELPERS ────────────────────────────────────────────────────────────
+function openModal(id) {
+  document.getElementById(id).classList.add('open');
+}
+
+function closeModal(id) {
+  document.getElementById(id).classList.remove('open');
+}
+
+// ─── TOAST ────────────────────────────────────────────────────────────────────
+function toast(msg, type = 'info') {
+  const container = document.getElementById('toast-container');
+  const t = document.createElement('div');
+  t.className = `toast ${type}`;
+  t.textContent = msg;
+  container.appendChild(t);
+  setTimeout(() => t.remove(), 3500);
+}
+
+// ─── UTILS ────────────────────────────────────────────────────────────────────
+function formatTime(ts) {
+  if (!ts) return '';
+  const d = new Date(ts);
+  const now = new Date();
+  const diff = Math.floor((now - d) / 60000);
+  if (diff < 1) return 'just now';
+  if (diff < 60) return `${diff}m ago`;
+  if (diff < 1440) return `${Math.floor(diff/60)}h ago`;
+  return d.toLocaleDateString();
+}
+
+// ─── DEMO DATA (offline fallback) ─────────────────────────────────────────────
+function renderDemoData() {
+  const demo = {
+    total_posts: 87,
+    adverse_events: 19,
+    adverse_rate: 0.218,
+    pii_flags: 3,
+    avg_safety_score: 0.231,
+    sentiment_distribution: { positive: 32, negative: 28, neutral: 27 },
+    source_distribution: { reddit: 28, twitter: 22, quora: 15, patientforums: 14, pubmed: 8 },
+    timeline: ['Apr 29','Apr 30','May 01','May 02','May 03','May 04','May 05'].map((d,i) => ({
+      date: d, total: [8,12,9,14,11,16,17][i], adverse: [1,3,2,4,2,5,2][i],
+      positive: [3,5,4,6,5,7,7][i], negative: [2,4,2,5,3,6,8][i]
+    })),
+    top_adverse_terms: [
+      {term:'side effect',count:12},{term:'nausea',count:9},{term:'adverse',count:7},
+      {term:'hospitali',count:4},{term:'serious',count:4},{term:'warn',count:3},
+      {term:'harm',count:2},{term:'emergency',count:2},
+    ],
+    safety_signals: [
+      { post_id:'1', text:'Had a serious adverse reaction to my insulin pen last week. Was hospitalized.', source:'reddit', safety_score:0.87, adverse_terms:['serious','adverse','hospitali'], timestamp: new Date().toISOString() },
+      { post_id:'2', text:'WARNING: Potential interaction between my two medications. Always ask your pharmacist!', source:'twitter', safety_score:0.72, adverse_terms:['warn'], timestamp: new Date(Date.now()-3600000).toISOString() },
+      { post_id:'3', text:'Batch success rate issue - two batches failed due to a particulate excursion.', source:'pubmed', safety_score:0.68, adverse_terms:['failed'], timestamp: new Date(Date.now()-7200000).toISOString() },
+    ]
+  };
+  analyticsData = demo;
+  document.getElementById('stat-total').textContent = demo.total_posts;
+  document.getElementById('stat-adverse').textContent = demo.adverse_events;
+  document.getElementById('stat-adverse-rate').textContent = `${(demo.adverse_rate*100).toFixed(1)}% adverse rate`;
+  document.getElementById('stat-pii').textContent = demo.pii_flags;
+  document.getElementById('stat-safety').textContent = demo.avg_safety_score.toFixed(2);
+  document.getElementById('stat-total-delta').textContent = `Active across 5 sources`;
+  renderTimeline();
+  renderSentiment();
+  renderSources();
+  renderSafetySignals();
+  renderAdverseTerms();
+  document.getElementById('status-text').textContent = 'Demo mode · connect backend for live data';
+}
+
+// ─── START ────────────────────────────────────────────────────────────────────
+init().catch(() => {
+  renderDemoData();
+  engines = [
+    {id:'reddit', name:'Reddit', icon:'🟠', type:'api', status:'active', latencies:['real_time','daily','weekly']},
+    {id:'twitter', name:'X (Twitter)', icon:'𝕏', type:'api', status:'active', latencies:['real_time','daily']},
+    {id:'quora', name:'Quora', icon:'🔴', type:'scraper', status:'active', latencies:['daily','weekly']},
+    {id:'pubmed', name:'PubMed', icon:'🔬', type:'api', status:'active', latencies:['daily','weekly']},
+    {id:'patientforums', name:'Patient Forums', icon:'💬', type:'scraper', status:'active', latencies:['daily','weekly']},
+  ];
+});
+</script>
+</body>
+</html>
